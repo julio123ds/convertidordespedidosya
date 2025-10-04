@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Convertir Excel a CSV con Vista Previa</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(to right, #fff3e0, #ffe0e0);
+      margin: 0;
+      padding: 2rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      background: white;
+      border-radius: 16px;
+      padding: 2.5rem 3rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+      text-align: center;
+      max-width: 600px;
+      width: 100%;
+    }
+
+    h2 {
+      color: #d84315;
+      margin-bottom: 0.5rem;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      color: #555;
+      margin-bottom: 2rem;
+    }
+
+    .file-input-wrapper {
+      border: 2px dashed #ff7043;
+      padding: 1.5rem 2rem;
+      border-radius: 12px;
+      background-color: #fff8f2;
+      transition: 0.3s ease;
+      cursor: pointer;
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 60px;
+    }
+
+    .file-input-wrapper:hover {
+      background-color: #ffe6e0;
+    }
+
+    .file-input-wrapper input[type="file"] {
+      display: none;
+    }
+
+    .file-label-container {
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .file-label {
+      font-size: 1rem;
+      color: #e65100;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    button {
+      background-color: #d84315;
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+      margin-top: 2rem;
+      margin-bottom: 1rem;
+    }
+
+    button:hover {
+      background-color: #bf360c;
+    }
+
+    .info {
+      font-size: 0.9rem;
+      color: #666;
+    }
+
+    #warning {
+      display: none;
+      color: red;
+      font-weight: bold;
+      margin-bottom: 1rem;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 0.9rem;
+      margin-top: 1rem;
+    }
+
+    table th, table td {
+      border: 1px solid #ccc;
+      padding: 6px;
+      text-align: left;
+    }
+
+    table th {
+      background-color: #ffe0d1;
+    }
+
+    .preview-container {
+      max-height: 300px;
+      overflow: auto;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h2>Convertir Excel a CSV</h2>
+    <div class="subtitle">Convierte tu archivo .xlsx a CSV (UTF-8 con punto y coma)</div>
+
+    <label class="file-input-wrapper" for="fileInputXLSX">
+      <input type="file" id="fileInputXLSX" accept=".xlsx, .xls">
+      <div class="file-label-container" title="Haz clic para seleccionar un archivo Excel">
+        <span class="file-label" id="fileLabelXLSX">Haz clic aquí para subir tu archivo Excel</span>
+      </div>
+    </label>
+
+    <div id="warning">⚠️ Hay valores duplicados en la columna F</div>
+
+    <div class="preview-container" id="previewContainer"></div>
+
+    <button onclick="convertToCSV()">Descargar CSV</button>
+
+    <div class="info">El CSV se generará con punto y coma (;) y codificación UTF-8.</div>
+  </div>
+
+  <script>
+    const fileInputXLSX = document.getElementById('fileInputXLSX');
+    const fileLabelXLSX = document.getElementById('fileLabelXLSX');
+    const previewContainer = document.getElementById('previewContainer');
+    const warning = document.getElementById('warning');
+
+    let currentWorksheet = null;
+
+    fileInputXLSX.addEventListener('change', () => {
+      const file = fileInputXLSX.files[0];
+      if (!file) return;
+
+      fileLabelXLSX.textContent = "Archivo: " + file.name;
+      fileLabelXLSX.parentElement.title = file.name;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[sheetName];
+        currentWorksheet = worksheet;
+
+        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+        showPreviewTable(jsonData);
+        checkDuplicatesInColumnF(jsonData);
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    function showPreviewTable(data) {
+      const maxRows = 10;
+      if (!data.length) {
+        previewContainer.innerHTML = "<em>No se detectaron datos.</em>";
+        return;
+      }
+
+      let table = "<table><thead><tr>";
+      data[0].forEach(cell => {
+        table += `<th>${cell || ''}</th>`;
+      });
+      table += "</tr></thead><tbody>";
+
+      for (let i = 1; i <= maxRows && i < data.length; i++) {
+        table += "<tr>";
+        data[i].forEach(cell => {
+          table += `<td>${cell ?? ''}</td>`;
+        });
+        table += "</tr>";
+      }
+
+      table += "</tbody></table>";
+      previewContainer.innerHTML = table;
+    }
+
+    function checkDuplicatesInColumnF(data) {
+      const values = new Set();
+      let hasDuplicates = false;
+
+      for (let i = 1; i < data.length; i++) {
+        const val = data[i][5]; // columna F (índice 5)
+        if (val !== undefined && val !== "") {
+          if (values.has(val)) {
+            hasDuplicates = true;
+            break;
+          }
+          values.add(val);
+        }
+      }
+
+      warning.style.display = hasDuplicates ? 'block' : 'none';
+    }
+
+    function convertToCSV() {
+      if (!currentWorksheet) {
+        alert("Primero debes seleccionar un archivo.");
+        return;
+      }
+
+      const csvContent = XLSX.utils.sheet_to_csv(currentWorksheet, {
+        FS: ";",
+        RS: "\n"
+      });
+
+      const BOM = new Uint8Array([0xEF, 0xBB, 0xBF]);
+      const finalCSV = new Blob([BOM, csvContent], { type: "text/csv;charset=utf-8;" });
+
+      const fileName = fileInputXLSX.files[0].name.replace(/\.[^/.]+$/, "") + "_convertido.csv";
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(finalCSV);
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+
+</body>
+</html>
