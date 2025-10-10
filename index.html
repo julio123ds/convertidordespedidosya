@@ -2,9 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Convertidor Excel ↔ CSV (Online)</title>
-
-  <!-- ✅ Librería en línea (versión estable de SheetJS) -->
+  <title>Convertidor Excel ↔ CSV</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <style>
@@ -35,7 +33,7 @@
       color: #333;
       font-size: 2rem;
       margin-top: 0.5rem;
-      margin-bottom: 1.2rem; /* 🔹 menos espacio */
+      margin-bottom: 1.2rem;
       text-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
 
@@ -50,7 +48,7 @@
       transition: 0.3s;
       display: flex;
       flex-direction: column;
-      justify-content: space-between; /* 🔹 iguala altura de botones */
+      justify-content: space-between;
     }
 
     .panel:hover { transform: translateY(-3px); }
@@ -296,7 +294,7 @@
       downloadBlob(blob, name);
     }
 
-    // === CSV → XLSX (UTF-8 asegurado) ===
+    // === CSV → XLSX (corregido con tildes/ñ) ===
     const fileInputCSV = document.getElementById('fileInputCSV');
     const fileLabelCSV = document.getElementById('fileLabelCSV');
 
@@ -315,16 +313,24 @@
       Array.from(files).forEach(file => {
         const reader = new FileReader();
         reader.onload = e => {
-          const decoder = new TextDecoder("utf-8");
-          const content = decoder.decode(e.target.result);
-          const rows = content.split(/\r?\n/).map(r => r.split(";"));
+          let text;
+          try {
+            text = new TextDecoder("utf-8").decode(e.target.result);
+          } catch {
+            text = e.target.result;
+          }
+
+          if (/[\uFFFD]/.test(text)) {
+            text = new TextDecoder("iso-8859-1").decode(new Uint8Array(e.target.result));
+          }
+
+          const rows = text.split(/\r?\n/).filter(l => l.trim() !== "").map(l => l.split(";"));
           const wb = XLSX.utils.book_new();
           const ws = XLSX.utils.aoa_to_sheet(rows);
           XLSX.utils.book_append_sheet(wb, ws, "Hoja1");
-          const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-          const blob = new Blob([wbout], { type: "application/octet-stream" });
-          const name = file.name.replace(/\.[^/.]+$/, "") + ".xlsx";
-          downloadBlob(blob, name);
+
+          const outName = file.name.replace(/\.[^/.]+$/, "") + ".xlsx";
+          XLSX.writeFile(wb, outName, { compression: true });
         };
         reader.readAsArrayBuffer(file);
       });
@@ -341,3 +347,5 @@
   </script>
 </body>
 </html>
+
+
